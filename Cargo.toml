@@ -11,6 +11,9 @@ rust-version = "1.95"
 repository = "https://github.com/storytold/wordcraft"
 
 [workspace.dependencies]
+# Remade With Rust: pure-Rust allocator (a double free aborts instead of handing one block to
+# two owners). Each program declares it once, in apps/*/src/main.rs; libraries never do.
+rusty_alloc-api = "2.2"
 # internal
 wordcraft-geom = { path = "crates/geom" }
 wordcraft-doc = { path = "crates/doc" }
@@ -104,3 +107,5 @@ debug = 0
 # Required by craft-pdf: the backend rejects writers that failed during unwinding.
 [patch.crates-io]
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "c3487320b2d1de657b860b3c8abb44e1f2b32bd8" }
+# Remade With Rust: serde_json fork with byte-identical output, for the whole dependency graph.
+serde_json = { git = "https://github.com/Remade-With-Rust/rusty_json_turbo", rev = "fedea2aa8025f4d7fd4eb02ea6041fbbee4d4d34" }
