@@ -19,9 +19,8 @@ fn part_text(doc: &Document, id: Option<u32>) -> String {
 
 fn tiny_png_b64() -> String {
     let img = image::RgbaImage::from_fn(2, 2, |x, y| image::Rgba([x as u8 * 100, y as u8 * 100, 50, 255]));
-    let mut out = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
-    let b64 = base64::engine::general_purpose::STANDARD.encode(out.into_inner());
+    let out = wordcraft_doc::picture::encode_png(&img.into()).unwrap();
+    let b64 = base64::engine::general_purpose::STANDARD.encode(out);
     // Line breaks inside base64, as the formats write it.
     b64.as_bytes().chunks(20).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("\n")
 }

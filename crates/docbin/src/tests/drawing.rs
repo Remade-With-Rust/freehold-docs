@@ -48,9 +48,7 @@ fn sp(kids: &[Vec<u8>]) -> Vec<u8> {
 /// A real 2×2 PNG.
 fn tiny_png() -> Vec<u8> {
     let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([10, 20, 30, 255]));
-    let mut out = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
-    out
+    wordcraft_doc::picture::encode_png(&img.into()).unwrap()
 }
 
 /// `OfficeArtBlipPNG` (one UID, tag) and the `OfficeArtFBSE` embedding it.
@@ -248,7 +246,7 @@ fn dib_becomes_png_and_compressed_metafiles_inflate() {
     let (dib_rec, _) = officeart::record(&r).unwrap();
     let blip = officeart::blip(&dib_rec, 1 << 20).expect("DIB decodes");
     assert_eq!(blip.ext, "png");
-    let img = image::load_from_memory(&blip.bytes).unwrap().to_rgb8();
+    let img = wordcraft_doc::picture::load(&blip.bytes).unwrap().to_rgb8();
     assert_eq!((img.width(), img.height(), img.get_pixel(0, 0).0), (2, 1, [255, 0, 0]));
 
     // A deflated WMF stays a WMF (the metafile renderer draws it).
@@ -324,10 +322,10 @@ fn dib_conversion_caps_header_and_encoded_bytes() {
     assert!(officeart::blip(&record, bmp_size - 1).is_none(), "the BMP header also needs room");
     let fallback = officeart::blip(&record, bmp_size).expect("the BMP fallback fits exactly");
     assert_eq!((fallback.ext, fallback.placeholder, fallback.bytes.len()), ("bmp", true, bmp_size));
-    let img = image::load_from_memory(&fallback.bytes).unwrap().to_rgb8();
+    let img = wordcraft_doc::picture::load(&fallback.bytes).unwrap().to_rgb8();
     assert_eq!((img.width(), img.height(), img.get_pixel(0, 0).0), (1, 1, [90, 60, 30]));
     let normal = officeart::blip(&record, 512).expect("normal conversion fits");
     assert_eq!((normal.ext, normal.placeholder), ("png", false));
     assert!(normal.bytes.len() > bmp_size && normal.bytes.len() <= 512);
-    assert_eq!(image::load_from_memory(&normal.bytes).unwrap().width(), 1);
+    assert_eq!(wordcraft_doc::picture::load(&normal.bytes).unwrap().width(), 1);
 }

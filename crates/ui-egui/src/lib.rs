@@ -7086,9 +7086,7 @@ mod tests {
 
     fn png_bytes(c: [u8; 4]) -> Vec<u8> {
         let img = image::RgbaImage::from_fn(20, 10, |_, _| image::Rgba(c));
-        let mut b = Vec::new();
-        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Png).unwrap();
-        b
+        wordcraft_doc::picture::encode_png(&image::DynamicImage::ImageRgba8(img)).unwrap()
     }
 
     fn insert_picture(a: &mut WordApp, c: [u8; 4]) {

@@ -8,9 +8,7 @@ use crate::*;
 
 fn png() -> Vec<u8> {
     let img = image::RgbaImage::from_fn(16, 8, |x, y| image::Rgba([(x * 15) as u8, (y * 30) as u8, 200, 255]));
-    let mut buf = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
-    buf
+    wordcraft_doc::picture::encode_png(&img.into()).unwrap()
 }
 
 /// Headings, a bold run, a hyperlink, an internal link, a list, a table and a picture.
@@ -1805,8 +1803,7 @@ fn image_budget_is_checked_from_the_header() {
     assert!(load_image_within(&data, 1023).is_none());
     // A header (valid CRC) claiming 30000x30000 with no pixel data reads fine, then the budget refuses it.
     let hdr = ihdr_only_png(30_000, 30_000);
-    let dims = image::ImageReader::new(std::io::Cursor::new(hdr.as_slice())).with_guessed_format().unwrap().into_dimensions().unwrap();
-    assert_eq!(dims, (30_000, 30_000));
+    assert_eq!(wordcraft_doc::picture::dimensions(&hdr), Some((30_000, 30_000)));
     assert!(load_image(&Arc::new(hdr)).is_none());
 }
 

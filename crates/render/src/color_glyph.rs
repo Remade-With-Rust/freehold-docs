@@ -102,18 +102,15 @@ fn decode_png(png: &[u8], w: u32, h: u32) -> Option<Pixmap> {
     if w == 0 || h == 0 || w > side || h > side {
         return None;
     }
-    let reader = || image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
     let fits = |(iw, ih): (u32, u32)| iw > 0 && ih > 0 && iw <= w && ih <= h;
-    if !fits(reader().into_dimensions().ok()?) {
+    if !fits(wordcraft_doc::picture::png_dimensions(png)?) {
         return None;
     }
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(w);
     limits.max_image_height = Some(h);
     limits.max_alloc = Some(w as u64 * h as u64 * 4 * 2 + 64 * 1024);
-    let mut r = reader();
-    r.limits(limits);
-    let img = r.decode().ok()?.to_rgba8();
+    let img = wordcraft_doc::picture::decode_png(png, &limits).ok()?.to_rgba8();
     let (iw, ih) = img.dimensions();
     if !fits((iw, ih)) {
         return None;
@@ -416,11 +413,7 @@ mod tests {
     }
 
     fn png(w: u32, h: u32) -> Vec<u8> {
-        let mut out = vec![];
-        image::RgbaImage::from_pixel(w, h, image::Rgba([200, 0, 0, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
-        out
+        wordcraft_doc::picture::encode_png(&image::RgbaImage::from_pixel(w, h, image::Rgba([200, 0, 0, 255])).into()).unwrap()
     }
 
     /// A bitmap glyph's PNG may not be bigger than its strike claims: a bigger one is refused before

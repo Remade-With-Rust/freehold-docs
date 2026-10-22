@@ -371,10 +371,7 @@ impl Writer {
                 // Re-encode other formats as PNG, bounding the decode so a tiny file declaring
                 // huge dimensions can't exhaust memory on export.
                 let Some(dec) = model::decode_bounded(&img.data) else { return };
-                let mut buf = Vec::new();
-                if dec.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).is_err() {
-                    return;
-                }
+                let Ok(buf) = wordcraft_doc::picture::encode_png(&dec) else { return };
                 (buf, "\\pngblip")
             }
         };
@@ -3029,8 +3026,7 @@ mod tests {
     #[test]
     fn shppict_imports_one_image_and_skips_legacy_duplicate() -> Result<(), String> {
         let pixels = image::RgbaImage::from_pixel(1, 1, image::Rgba([40, 80, 160, 255]));
-        let mut png = Vec::new();
-        pixels.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        let png = wordcraft_doc::picture::encode_png(&pixels.into())?;
         let hex: String = png.iter().map(|b| format!("{b:02x}")).collect();
         let pict = format!("{{\\pict\\pngblip\\picwgoal1440\\pichgoal720 {hex}}}");
         // Also use a supported PNG as the legacy duplicate: it must still be skipped.

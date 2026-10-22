@@ -67,12 +67,13 @@ impl Rendered {
             log::error!("PNG encode: bad size {}×{}", self.width, self.height);
             return Vec::new();
         };
-        let mut buf = Vec::new();
-        if let Err(e) = img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png) {
-            log::error!("PNG encode: {e}");
-            return Vec::new();
+        match wordcraft_doc::picture::encode_png_rgba8(img.width(), img.height(), img.as_raw()) {
+            Ok(buf) => buf,
+            Err(e) => {
+                log::error!("PNG encode: {e}");
+                Vec::new()
+            }
         }
-        buf
     }
     pub fn to_jpeg(&self, quality: u8) -> Vec<u8> {
         let rgba = self.to_straight();
@@ -189,12 +190,10 @@ fn decode_pixmap_within(bytes: &[u8], budget: u64) -> Option<Pixmap> {
     if !wordcraft_geom::decode_fits(hw, hh, budget) {
         return None;
     }
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_DECODE_SIDE);
     limits.max_image_height = Some(MAX_DECODE_SIDE);
-    reader.limits(limits);
-    let img = reader.decode().ok()?.into_rgba8();
+    let img = wordcraft_doc::picture::decode(bytes, &limits).ok()?.into_rgba8();
     let (w, h) = img.dimensions();
     premul_pixmap(w, h, img.as_raw())
 }
@@ -223,7 +222,7 @@ fn premul_pixmap(w: u32, h: u32, rgba: &[u8]) -> Option<Pixmap> {
 
 /// Pixel size of an encoded image.
 pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()
+    wordcraft_doc::picture::dimensions(bytes)
 }
 
 /// The natural size in points of a Windows Metafile or Enhanced Metafile picture, and the file
@@ -1422,10 +1421,7 @@ mod tests {
 
     #[test]
     fn page_picture_is_painted_behind_the_text() {
-        let mut png = Vec::new();
-        image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 200, 30, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
+        let png = wordcraft_doc::picture::encode_png(&image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 200, 30, 255])).into()).unwrap();
         let mut d = Document::new();
         d.media.insert("bg.png".into(), Arc::new(png));
         for kind in ["tile", "frame"] {
@@ -1470,9 +1466,8 @@ mod tests {
 
     #[test]
     fn decode_budget_is_checked_from_the_header() {
-        let mut buf = Vec::new();
         let img = image::RgbaImage::from_fn(16, 8, |x, y| image::Rgba([x as u8, y as u8, 9, 255]));
-        img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
+        let buf = wordcraft_doc::picture::encode_png(&img.into()).unwrap();
         // Decode, the RGBA conversion and the premultiplied copy are charged: two buffers at peak.
         assert!(decode_pixmap_within(&buf, 1024).is_some());
         assert!(decode_pixmap_within(&buf, 1023).is_none());
@@ -1509,10 +1504,7 @@ mod tests {
     #[test]
     fn dimmed_header_image_renders() {
         let mut d = Document::from_text("body");
-        let mut png = Vec::new();
-        image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 0, 0, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
+        let png = wordcraft_doc::picture::encode_png(&image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 0, 0, 255])).into()).unwrap();
         let media = d.add_media(png, "png");
         let mut hp = wordcraft_doc::Paragraph::new();
         let obj = wordcraft_doc::para::InlineObject::Image {

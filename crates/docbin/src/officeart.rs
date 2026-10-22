@@ -8,8 +8,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 
-use image::ImageEncoder;
-
+use wordcraft_doc::picture;
 use wordcraft_doc::props::Rgb;
 
 /// Deepest container nesting walked (groups inside groups…).
@@ -212,9 +211,7 @@ fn dib_to_png(dib: &[u8], limit: usize) -> Option<Blip> {
     reader.limits(limits);
     let mut png = PictureWriter { bytes: Vec::new(), limit };
     match reader.decode() {
-        Ok(img)
-            if image::codecs::png::PngEncoder::new(&mut png).write_image(img.as_bytes(), img.width(), img.height(), img.color().into()).is_ok() =>
-        {
+        Ok(img) if picture::write_png(&mut png, img.width(), img.height(), img.color().into(), img.as_bytes()).is_ok() => {
             Some(Blip { bytes: png.bytes, ext: "png", placeholder: false })
         }
         _ => Some(Blip { bytes: bmp, ext: "bmp", placeholder: true }),

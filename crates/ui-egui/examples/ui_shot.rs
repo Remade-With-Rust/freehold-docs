@@ -53,7 +53,8 @@ fn main() {
             step_n(&mut harness, 4);
             match harness.render() {
                 Ok(img) => {
-                    img.save(p).expect("save png");
+                    let png = wordcraft_doc::picture::encode_png_rgba8(img.width(), img.height(), img.as_raw()).expect("encode png");
+                    std::fs::write(p, png).expect("save png");
                     println!("{p}");
                 }
                 Err(e) => eprintln!("render failed: {e}"),

@@ -2943,8 +2943,7 @@ mod tests {
         let img = image::RgbaImage::from_fn(20, 10, |x, y| {
             if x > 2 && x < 17 && y > 2 && y < 7 { image::Rgba([200, 30, 30, 255]) } else { image::Rgba([255, 255, 255, 255]) }
         });
-        let mut b = Vec::new();
-        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Png).unwrap();
+        let b = wordcraft_doc::picture::encode_png(&image::DynamicImage::ImageRgba8(img)).unwrap();
         wordcraft_engine::cmd::insert::base64_encode(&b)
     }
 
@@ -3380,8 +3379,7 @@ mod tests {
     fn picture_format_leaves_a_tiny_picture_alone() {
         let mut a = crate::WordApp::new(Session::new(wordcraft_doc::Document::new()), crate::Services::default());
         let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]));
-        let mut png = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let png = wordcraft_doc::picture::encode_png(&img.into()).unwrap();
         a.run("insert.picture", json!({"data": wordcraft_engine::cmd::insert::base64_encode(&png)})).unwrap();
         a.run("ui.tab", json!({"tab": "Picture Format"})).unwrap();
         let size = |a: &crate::WordApp| wordcraft_engine::cmd::objects::selected(&a.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h)));

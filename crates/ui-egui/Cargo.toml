@@ -22,8 +22,6 @@ egui = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
-# Pictures pasted from the system clipboard arrive as pixels and are inserted as PNG (#45).
-image = { workspace = true }
 # The system's preferred interface languages (#8) and region (#838). Native: OS APIs; wasm:
 # the browser's languages (`js`).
 sys-locale = { version = "0.3", features = ["js"] }
@@ -39,6 +37,8 @@ zbus = "=5.19.0"
 js-sys = "0.3"
 
 [dev-dependencies]
+# Test pictures (encoded through wordcraft-doc's `picture`, like the app's own).
+image = { workspace = true }
 cfb = { workspace = true }
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 zip = { workspace = true }

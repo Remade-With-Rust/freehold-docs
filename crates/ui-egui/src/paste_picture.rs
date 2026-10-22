@@ -50,10 +50,7 @@ pub fn png_from_rgba(width: usize, height: usize, rgba: Vec<u8>) -> Result<Vec<u
     let (Ok(w), Ok(h)) = (u32::try_from(width), u32::try_from(height)) else {
         return Err("the clipboard picture is too large to paste".into());
     };
-    let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("the clipboard picture is damaged")?;
-    let mut png = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| format!("couldn't read the clipboard picture: {e}"))?;
-    Ok(png)
+    wordcraft_doc::picture::encode_png_rgba8(w, h, &rgba).map_err(|e| format!("couldn't read the clipboard picture: {e}"))
 }
 
 fn is_picture_file(path: &Path) -> bool {

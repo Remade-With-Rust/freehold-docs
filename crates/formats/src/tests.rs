@@ -11,9 +11,7 @@ use crate::{export, import};
 /// A small PNG made with the image crate.
 fn png() -> Vec<u8> {
     let img = image::RgbaImage::from_fn(8, 4, |x, _| image::Rgba([(x * 30) as u8, 80, 160, 255]));
-    let mut buf = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
-    buf
+    wordcraft_doc::picture::encode_png(&img.into()).unwrap()
 }
 
 /// Headings, formatted runs, a link, nested lists, a table, a quote, code and a picture.

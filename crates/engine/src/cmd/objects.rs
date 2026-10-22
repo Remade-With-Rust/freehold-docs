@@ -1126,13 +1126,12 @@ fn adjust(s: &mut Session, f: impl Fn(image::DynamicImage) -> image::DynamicImag
 /// Picture keeps working.
 fn adjust_media(s: &mut Session, base: &str, f: impl Fn(image::DynamicImage) -> image::DynamicImage) -> CmdResult {
     let bytes = s.doc.media.get(base).cloned().ok_or_else(|| CmdError::Failed("picture data missing".into()))?;
-    let img = image::load_from_memory(&bytes).map_err(|e| CmdError::Failed(format!("can't decode the picture: {e}")))?;
+    let img = wordcraft_doc::picture::load(&bytes).map_err(|e| CmdError::Failed(format!("can't decode the picture: {e}")))?;
     if (img.width() as u64) * (img.height() as u64) > 80_000_000 {
         return Err(CmdError::Failed("picture is too large to edit".into()));
     }
     let out = f(img);
-    let mut png = Vec::new();
-    out.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| CmdError::Failed(e.to_string()))?;
+    let png = wordcraft_doc::picture::encode_png(&out).map_err(CmdError::Failed)?;
     let key = s.doc.add_media(png, "png");
     // Chain onto the ultimate original (the base's, or the current picture's when the base
     // is itself derived), so Reset Picture always finds it.
@@ -1652,9 +1651,7 @@ mod tests {
         let img = image::RgbaImage::from_fn(w, h, |x, y| {
             if x > 2 && x < w - 3 && y > 2 && y < h - 3 { image::Rgba([200, 30, 30, 255]) } else { image::Rgba([255, 255, 255, 255]) }
         });
-        let mut b = Vec::new();
-        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Png).unwrap();
-        b
+        wordcraft_doc::picture::encode_png(&image::DynamicImage::ImageRgba8(img)).unwrap()
     }
     /// The laid-out area of the only picture or shape (not a text box).
     fn object_area(s: &mut Session) -> wordcraft_layout::hit::ObjectHit {
@@ -1859,7 +1856,7 @@ mod tests {
             let (_, o) = selected(s).unwrap();
             let InlineObject::Image { media, .. } = o else { panic!("a picture") };
             let bytes = s.doc.media.get(&media).cloned().unwrap();
-            image::load_from_memory(&bytes).unwrap().to_rgba8().pixels().map(|p| p.0).collect::<Vec<_>>()
+            wordcraft_doc::picture::load(&bytes).unwrap().to_rgba8().pixels().map(|p| p.0).collect::<Vec<_>>()
         };
         let alpha = |s: &Session| rgba(s).iter().map(|p| p[3]).collect::<Vec<_>>();
         let orig = rgba(&s);
@@ -1901,7 +1898,7 @@ mod tests {
         let bitmap = |s: &Session| {
             let (_, o) = selected(s).unwrap();
             let InlineObject::Image { media, .. } = o else { panic!("a picture") };
-            image::load_from_memory(&s.doc.media.get(&media).cloned().unwrap()).unwrap().to_rgba8()
+            wordcraft_doc::picture::load(&s.doc.media.get(&media).cloned().unwrap()).unwrap().to_rgba8()
         };
         let after = |cmds: &[(&str, Value)]| {
             let mut s = picture();
