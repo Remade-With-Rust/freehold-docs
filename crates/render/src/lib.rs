@@ -87,10 +87,13 @@ impl Rendered {
                 [mix(p[0]), mix(p[1]), mix(p[2])]
             })
             .collect();
-        let mut buf = Vec::new();
-        let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality.clamp(1, 100));
-        let _ = image::ImageEncoder::write_image(enc, &rgb, self.width, self.height, image::ExtendedColorType::Rgb8);
-        buf
+        match wordcraft_doc::picture::encode_jpeg_rgb8(self.width, self.height, &rgb, quality) {
+            Ok(jpeg) => jpeg,
+            Err(e) => {
+                log::error!("JPEG encode: {e}");
+                Vec::new()
+            }
+        }
     }
     /// Straight RGBA at (x, y) (transparent outside).
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {

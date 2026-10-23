@@ -83,4 +83,8 @@ and upstream bundled material; see that revision's licenses/pdf-writer/ and ATTR
 The backend patch prevents finalization during an unwind and rejects a writer after failed
 cleanup. WordCraft enables only writing; PDF import and its image decoders are not enabled.
 
+JPEG pictures are decoded and encoded with rusty_jpeg (Remade With Rust), whose licence carries
+the Independent JPEG Group's terms. This software is based in part on the work of the
+Independent JPEG Group.
+
 No Microsoft, Adobe, Avid or Autodesk icons, images, templates or artwork are included.

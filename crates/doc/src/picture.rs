@@ -1,13 +1,14 @@
 //! Decoding and encoding the pictures a document carries, on Remade With Rust codecs: PNG with
-//! `rusty_png`, GIF with `rusty_gif` and WebP with `rusty_webp`. Every crate that reads a
-//! picture's size, decodes one (screen, PNG/PDF export, wrap contours, colour emoji, picture
-//! edits) or writes a PNG comes through here.
+//! `rusty_png`, JPEG with `rusty_jpeg`, GIF with `rusty_gif` and WebP with `rusty_webp`. Every
+//! crate that reads a picture's size, decodes one (screen, PNG/PDF export, wrap contours, colour
+//! emoji, picture edits) or writes a PNG or JPEG comes through here.
 //!
 //! `image` stays as the pixel container (`DynamicImage`), for picture edits and resizing, and for
-//! JPEG (zune-jpeg), BMP and TIFF. Decoding returns the same
-//! `DynamicImage` variant `image` 0.25's own decoders returned (16-bit PNGs stay 16-bit, a WebP
-//! without alpha is RGB), and honours the same `image::Limits`, so everything downstream is
-//! unchanged.
+//! BMP and TIFF. Decoding returns the same `DynamicImage` variant `image` 0.25's own decoders
+//! returned (16-bit PNGs stay 16-bit, a WebP without alpha is RGB, a JPEG is grey or RGB), and
+//! honours the same `image::Limits`, so everything downstream is unchanged. JPEG pixels differ
+//! from `image`'s (zune-jpeg) by a few levels: the two decoders round the IDCT and the chroma
+//! upsampling differently.
 
 use std::io::{Cursor, Write};
 
@@ -23,6 +24,11 @@ pub fn dimensions(data: &[u8]) -> Option<(u32, u32)> {
             Some((u32::from(dec.width()), u32::from(dec.height())))
         }
         ImageFormat::WebP => rusty_webp::WebPDecoder::new(Cursor::new(data)).ok().map(|d| d.dimensions()),
+        ImageFormat::Jpeg => {
+            let mut dec = rusty_jpeg::decode::Decoder::new(data);
+            dec.read_info().ok()?;
+            dec.info().map(|i| (u32::from(i.width), u32::from(i.height)))
+        }
         _ => image::ImageReader::new(Cursor::new(data)).with_guessed_format().ok()?.into_dimensions().ok(),
     }
 }
@@ -41,6 +47,7 @@ pub fn decode(data: &[u8], limits: &Limits) -> Result<DynamicImage, String> {
         ImageFormat::Png => decode_png(data, limits),
         ImageFormat::Gif => decode_gif(data, limits),
         ImageFormat::WebP => decode_webp(data, limits),
+        ImageFormat::Jpeg => decode_jpeg(data, limits),
         _ => {
             let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format().map_err(|e| e.to_string())?;
             reader.limits(limits.clone());
@@ -159,6 +166,66 @@ fn decode_webp(data: &[u8], limits: &Limits) -> Result<DynamicImage, String> {
     Ok(image)
 }
 
+/// A JPEG as `image` 0.25 returned it: grey stays grey, colour (YCbCr, RGB, CMYK, YCCK) is RGB.
+/// Like `image`, a file cut short (often only its end-of-image marker is missing) still opens.
+fn decode_jpeg(data: &[u8], limits: &Limits) -> Result<DynamicImage, String> {
+    use rusty_jpeg::decode::{Decoder, Error, ImageInfo, PixelFormat};
+    let run = |bytes: &[u8]| -> Result<(Vec<u8>, ImageInfo), Error> {
+        let mut dec = Decoder::new(bytes);
+        dec.read_info()?;
+        if let Some(info) = dec.info() {
+            let bytes_per_pixel = match info.pixel_format {
+                PixelFormat::L8 => 1,
+                PixelFormat::L16 => 2,
+                PixelFormat::RGB24 => 3,
+                PixelFormat::CMYK32 => 4,
+            };
+            let bytes = u64::from(info.width) * u64::from(info.height) * bytes_per_pixel;
+            check_limits(limits, u32::from(info.width), u32::from(info.height), bytes).map_err(Error::Format)?;
+        }
+        if let Some(max) = limits.max_alloc {
+            dec.set_max_decoding_buffer_size(usize::try_from(max).unwrap_or(usize::MAX));
+        }
+        let pixels = dec.decode()?;
+        let info = dec.info().ok_or_else(|| Error::Format("JPEG without a frame".into()))?;
+        Ok((pixels, info))
+    };
+    let (pixels, info) = match run(data) {
+        Err(Error::UnexpectedEof) => {
+            let mut padded = Vec::with_capacity(data.len() + 2);
+            padded.extend_from_slice(data);
+            padded.extend_from_slice(&[0xFF, 0xD9]);
+            run(&padded)
+        }
+        other => other,
+    }
+    .map_err(|e| e.to_string())?;
+    let (width, height) = (u32::from(info.width), u32::from(info.height));
+    let image = match info.pixel_format {
+        PixelFormat::L8 => DynamicImage::ImageLuma8(ImageBuffer::<Luma<u8>, _>::from_raw(width, height, pixels).ok_or_else(bad_size)?),
+        PixelFormat::L16 => {
+            let samples: Vec<u16> = pixels.as_chunks::<2>().0.iter().map(|&c| u16::from_ne_bytes(c)).collect();
+            DynamicImage::ImageLuma16(ImageBuffer::<Luma<u16>, _>::from_raw(width, height, samples).ok_or_else(bad_size)?)
+        }
+        PixelFormat::RGB24 => DynamicImage::ImageRgb8(ImageBuffer::<Rgb<u8>, _>::from_raw(width, height, pixels).ok_or_else(bad_size)?),
+        PixelFormat::CMYK32 => {
+            // rusty_jpeg returns ink amounts (0 = no ink); convert naively to RGB, without ICC.
+            let rgb = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|&[c, m, y, k]| {
+                    let k = 255 - u32::from(k);
+                    let f = |ink: u8| ((255 - u32::from(ink)) * k / 255) as u8;
+                    [f(c), f(m), f(y)]
+                })
+                .collect();
+            DynamicImage::ImageRgb8(ImageBuffer::<Rgb<u8>, _>::from_raw(width, height, rgb).ok_or_else(bad_size)?)
+        }
+    };
+    Ok(image)
+}
+
 /// Writes `pixels` (laid out as `image` lays out `color`: 16-bit samples native-endian) as a PNG
 /// with the settings `image` 0.25 used by default (fast deflate, adaptive filter). 8- and 16-bit
 /// grey, grey+alpha, RGB and RGBA, as `image`'s PNG encoder accepted.
@@ -206,6 +273,22 @@ pub fn encode_png(img: &DynamicImage) -> Result<Vec<u8>, String> {
 pub fn encode_png_rgba8(width: u32, height: u32, pixels: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     write_png(&mut out, width, height, ExtendedColorType::Rgba8, pixels)?;
+    Ok(out)
+}
+
+/// 8-bit RGB as a baseline JPEG at `quality` (1-100), with rusty_jpeg's default chroma
+/// subsampling (4:2:0 below quality 90, 4:4:4 from 90).
+pub fn encode_jpeg_rgb8(width: u32, height: u32, rgb: &[u8], quality: u8) -> Result<Vec<u8>, String> {
+    let (Ok(w), Ok(h)) = (u16::try_from(width), u16::try_from(height)) else {
+        return Err(format!("a {width}×{height} picture is too large for JPEG"));
+    };
+    if rgb.len() as u64 != u64::from(width) * u64::from(height) * 3 {
+        return Err(bad_size());
+    }
+    let mut out = Vec::new();
+    rusty_jpeg::encode::Encoder::new(&mut out, quality.clamp(1, 100))
+        .encode(rgb, w, h, rusty_jpeg::encode::ColorType::Rgb)
+        .map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -297,5 +380,23 @@ mod tests {
         let mut webp = Vec::new();
         rusty_webp::WebPEncoder::new(&mut webp).encode(rgb.as_raw(), 19, 7, rusty_webp::ColorType::Rgb8).unwrap();
         assert_eq!(load(&webp).unwrap(), DynamicImage::ImageRgb8(rgb));
+    }
+
+    #[test]
+    fn jpeg_round_trips_and_a_missing_end_marker_still_opens() {
+        let rgb = image::RgbImage::from_fn(40, 24, |x, y| Rgb([(x * 6) as u8, (y * 10) as u8, 128]));
+        let jpeg = encode_jpeg_rgb8(40, 24, rgb.as_raw(), 92).unwrap();
+        assert_eq!(dimensions(&jpeg), Some((40, 24)));
+        let back = load(&jpeg).unwrap();
+        assert_eq!((back.color(), back.width(), back.height()), (image::ColorType::Rgb8, 40, 24));
+        let worst = back.as_bytes().iter().zip(rgb.as_raw()).map(|(&a, &b)| a.abs_diff(b)).max().unwrap();
+        assert!(worst <= 12, "{worst}");
+        // Without its end-of-image marker the picture decodes to the same pixels.
+        assert_eq!(load(&jpeg[..jpeg.len() - 2]).unwrap(), back);
+        let mut limits = Limits::default();
+        limits.max_image_width = Some(39);
+        assert!(decode(&jpeg, &limits).is_err());
+        assert!(encode_jpeg_rgb8(70_000, 1, &[0; 210_000], 80).is_err());
+        assert!(encode_jpeg_rgb8(4, 4, &[0; 47], 80).is_err());
     }
 }
