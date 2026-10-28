@@ -15,7 +15,7 @@ repository = "https://github.com/storytold/wordcraft"
 [workspace.dependencies]
 # Remade With Rust: pure-Rust allocator (a double free aborts instead of handing one block to
 # two owners). Each program declares it once, in apps/*/src/main.rs; libraries never do.
-rusty_alloc-api = "2.2"
+rusty_alloc-api = "2.2.7"
 # internal
 wordcraft-geom = { path = "crates/geom" }
 wordcraft-doc = { path = "crates/doc" }
@@ -65,7 +65,7 @@ rusty_png = "0.3.2"
 rusty_gif = { version = "0.1.2", default-features = false, features = ["std"] }
 rusty_webp = "0.1.3"
 # JPEG read and write (Remade With Rust). Its licence carries the IJG terms; see NOTICE.
-rusty_jpeg = "0.4.6"
+rusty_jpeg = "0.4.7"
 craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "c3487320b2d1de657b860b3c8abb44e1f2b32bd8", version = "=0.1.0", default-features = false, features = ["write"] }
 quick-xml = "0.41"
 zip = { version = "3", default-features = false, features = ["deflate"] }
