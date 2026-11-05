@@ -292,8 +292,7 @@ fn decode_alpha(bytes: &[u8], decoded: &mut u64) -> Result<Option<Alpha>, OverBu
         return Ok(None);
     }
     // Only the header is read here (a PNG's `tRNS` counts as transparency).
-    let has_alpha =
-        wordcraft_doc::picture::header(bytes, &image::Limits::default()).ok().is_some_and(|d| d.color.has_alpha());
+    let has_alpha = wordcraft_doc::picture::header(bytes, &image::Limits::default()).ok().is_some_and(|d| d.color.has_alpha());
     if !has_alpha {
         return Ok(None);
     }
