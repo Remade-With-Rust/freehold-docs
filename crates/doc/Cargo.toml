@@ -8,18 +8,24 @@ description = "WordCraft document model: stories, paragraphs, runs, tables, sect
 [lints]
 workspace = true
 
+[features]
+# Test inputs other crates' tests share (`cfb_guard::repeating_difat_sample`,
+# `zip_guard::zip64_entry_count_sample`) and the step count of
+# `work::count`; turned on only as a dev-dependency, so never built into
+# the app.
+test-support = []
+
 [dependencies]
-wordcraft-geom = { workspace = true }
+wordcraft-geom = { workspace = true, features = ["image"] }
+base64 = { workspace = true }
+log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 unicode-segmentation = { workspace = true }
 # Pictures (`picture`): Remade With Rust codecs for PNG, JPEG, GIF and WebP; `image` for the rest.
 image = { workspace = true }
-rusty_png = { workspace = true }
-rusty_gif = { workspace = true }
-rusty_webp = { workspace = true }
-rusty_jpeg = { workspace = true }
 
 [dev-dependencies]
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp"] }
 proptest = { workspace = true }
