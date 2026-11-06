@@ -475,6 +475,22 @@ impl FontDb {
         added
     }
 
+    /// A font from the pack a page fetched (`craft_font_pack::web`), kept for the rest of the page.
+    /// Text lays out again; nothing about the document changes.
+    pub fn add_pack_face(&self, data: &'static [u8]) {
+        let mut added = false;
+        for f in enumerate_faces(data, MAX_FACES_PER_FILE) {
+            if let Some(mut face) = make_face(FontBytes::Static(data), f.index, f.family, f.style, f.legacy, f.coords) {
+                face.local_names = f.local;
+                self.faces.write().unwrap_or_else(|e| e.into_inner()).push(Arc::new(face));
+                added = true;
+            }
+        }
+        if added {
+            self.fonts_changed();
+        }
+    }
+
     /// Check the faces in `sfnt` and add the new ones, recording them as a user font.
     fn add_user_faces(&self, name: &str, sfnt: Vec<u8>, path: Option<PathBuf>) -> Result<UserFont, UserFontError> {
         if self.read_user().fonts.len() >= MAX_USER_FONTS {

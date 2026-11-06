@@ -16,7 +16,10 @@ impl FontDb {
     /// [`Self::fallback_for`], preferring a bold and/or italic face of the chosen family (so
     /// bold Persian text in a font without Persian letters stays bold).
     pub fn fallback_styled(&self, c: char, exclude: u32, bold: bool, italic: bool) -> Option<Arc<FontFace>> {
-        let base = self.cached_fallback(c, exclude)?;
+        let Some(base) = self.cached_fallback(c, exclude) else {
+            craft_font_pack::web::want(c);
+            return None;
+        };
         if !bold && !italic {
             return Some(base);
         }
@@ -147,6 +150,8 @@ impl FontDb {
         if chars.is_empty() {
             return None;
         }
+        // A run in a script no face has yet: ask the pack. Nothing happens without one.
+        chars.iter().for_each(|&c| craft_font_pack::web::want(c));
         let mut set: Vec<char> = chars.to_vec();
         set.sort_unstable();
         set.dedup();

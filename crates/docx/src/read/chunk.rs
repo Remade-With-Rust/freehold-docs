@@ -65,7 +65,7 @@ impl Reader<'_> {
         let is_docx = bytes.starts_with(b"PK\x03\x04");
         let doc = if is_docx { self.read_nested(bytes, depth) } else { self.chunks.import.and_then(|f| f(&chunk)) };
         let Some(mut doc) = doc else {
-            log::warn!("docx: alternative format chunk {part} ({ct}) is in a format WordCraft can't bring in");
+            log::warn!("docx: alternative format chunk {part} ({ct}) is in a format Freehold Docs can't bring in");
             return;
         };
         // The chunk flows in the section it stands in; its own section breaks don't come along.

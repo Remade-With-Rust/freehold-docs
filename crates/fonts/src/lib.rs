@@ -40,6 +40,7 @@ pub struct CraftFont {
 }
 
 include!(concat!(env!("OUT_DIR"), "/craft_fonts.rs"));
+pub static CRAFT_FONTS: craft_font_pack::Fonts<CraftFont> = craft_font_pack::Fonts::new(EMBEDDED_CRAFT_FONTS, |f| CraftFont { family: f.family, style: f.style, scripts: f.scripts, bytes: f.bytes });
 
 /// The craft-fonts faces for Japanese (`"Jpan"`), in manifest order. Empty without craft-fonts.
 pub fn japanese_fonts() -> impl Iterator<Item = &'static CraftFont> {

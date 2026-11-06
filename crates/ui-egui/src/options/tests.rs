@@ -44,7 +44,7 @@ fn nav_harness(language: &str, percent: u16) -> egui_kittest::Harness<'static, W
 #[test]
 fn user_name_field_disables_when_protection_starts() {
     let mut h = nav_harness("en", 100);
-    let user_name = || egui_kittest::kittest::By::new().role(egui::accesskit::Role::TextInput).value("WordCraft User");
+    let user_name = || egui_kittest::kittest::By::new().role(egui::accesskit::Role::TextInput).value("Freehold Docs User");
     assert!(!h.get(user_name()).accesskit_node().is_disabled());
     h.state_mut().run("review.restrict", json!({"mode": "readOnly"})).unwrap();
     h.run_steps(4);
@@ -349,10 +349,10 @@ fn general_start_up_turns_the_start_screen_off_and_on() {
     );
     h.run_steps(4);
     assert!(h.query_by_label("Start-up").is_some(), "the section is there");
-    h.get_by_label("Show the Start screen when WordCraft starts").click();
+    h.get_by_label("Show the Start screen when Freehold Docs starts").click();
     h.run_steps(4);
     assert!(!h.state().ui.start_screen, "the checkbox turns it off");
-    h.get_by_label("Show the Start screen when WordCraft starts").click();
+    h.get_by_label("Show the Start screen when Freehold Docs starts").click();
     h.run_steps(4);
     assert!(h.state().ui.start_screen, "and on again");
 }
