@@ -28,7 +28,8 @@
 //!   can't show a PDF to print, so the app opens no print dialog of its own here.
 //! - `wordcraft:failed` (to the parent): `{ error }` when the app couldn't start.
 //! - `wordcraft:snapshot` (to the parent): `{ name, bytes }`, a recovery copy of a document with
-//!   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved.
+//!   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved, and
+//!   a document with a password keeps it here as it does in a save.
 //! - `wordcraft:request-save` (from the parent): save as File › Save does; the file arrives as
 //!   `wordcraft:save`.
 //! - `wordcraft:open-url` (to the parent): `{ url }`, a link the user followed. A sandboxed frame
@@ -142,7 +143,8 @@ impl Bridge {
             return;
         }
         let name = document_name(app);
-        let bytes = wordcraft_engine::io::save_bytes(&name, &app.session.doc);
+        let password = app.session.password.as_ref().map(wordcraft_engine::io::Password::as_str);
+        let bytes = wordcraft_engine::io::save_bytes_with(&name, &app.session.doc, password, &Default::default());
         let finished = js_sys::Date::now();
         self.pace.borrow_mut().taken(finished, finished - now);
         match bytes {
