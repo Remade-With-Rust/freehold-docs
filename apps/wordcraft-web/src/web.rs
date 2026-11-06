@@ -74,6 +74,8 @@ pub fn start() {
                         bridge.connect(&mut services, inbox.clone(), cc.egui_ctx.clone());
                     }
                     let mut app = WordApp::new(session, services);
+                    // `?chrome=notitlebar` (or `none`): the host page shows the name itself.
+                    app.hide_title_bar = matches!(query_param("chrome").as_deref(), Some("none" | "notitlebar"));
                     // Pasted pictures wait apart from dropped files: the app inserts one only when the page is the edit target (#1349).
                     app.services.pasted = Some(pasted);
                     app.autosave = false;
@@ -100,7 +102,7 @@ pub fn start() {
                         crate::host::Bridge::set_author(&mut app, &author);
                         prefs.keep_own_author(&app.session.author, &own);
                     }
-                    Ok(Box::new(WebShell { app, inbox, messages, prefs }))
+                    Ok(Box::new(WebShell { app, inbox, messages, prefs, bridge: app_bridge }))
                 }),
             )
             .await;
@@ -131,6 +133,7 @@ fn query_param(key: &str) -> Option<String> {
 /// Wraps the app to read dropped files asynchronously (browsers can't read them synchronously)
 /// and feed them through the inbox.
 struct WebShell {
+    bridge: Option<crate::host::Bridge>,
     app: WordApp,
     inbox: Inbox,
     messages: Rc<RefCell<Vec<String>>>,
@@ -198,6 +201,9 @@ impl eframe::App for WebShell {
             }
         }
         self.app.ui(ui);
+        if let Some(bridge) = &self.bridge {
+            bridge.tick(&mut self.app, ui.ctx());
+        }
     }
 }
 

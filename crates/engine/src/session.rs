@@ -240,3 +240,10 @@ impl Session {
     /// File name of the persisted custom dictionary inside the settings folder.
     pub const USER_DICT_FILE: &str = "custom-dictionary.txt";
 }
+
+impl Session {
+    /// Counts edits to the document, for a host that keeps recovery copies.
+    pub fn edit_revision(&self) -> u64 {
+        self.rev
+    }
+}
