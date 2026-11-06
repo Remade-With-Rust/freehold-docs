@@ -446,7 +446,12 @@ impl WordApp {
                 placed_picture = Self::placed_in_text(&r);
                 r
             } else {
-                self.run("file.open", json!({"path": name, "data": wordcraft_engine::cmd::insert::base64_encode(&bytes)}))
+                let r = self.run("file.open", json!({"path": name, "data": wordcraft_engine::cmd::insert::base64_encode(&bytes)}));
+                if let Some(report) = &self.services.on_open {
+                    let waiting = r.as_ref().is_ok_and(|v| v.get("pending").and_then(serde_json::Value::as_str) == Some("password"));
+                    report(&name, if waiting { Err(crate::services::OPEN_PASSWORD) } else { r.as_ref().map(|_| ()).map_err(String::as_str) });
+                }
+                r
             };
             if r.is_ok() {
                 self.ui.backstage = false;

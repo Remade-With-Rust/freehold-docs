@@ -18,6 +18,12 @@
 //!   - Save As or Export to a format that doesn't (PDF, Markdown, plain text), Export as PDF and
 //!     Export Page as PNG: `false`. They are copies; the document's file stays the same.
 //! - `wordcraft:dirty` (to the parent): `{ dirty }` whenever unsaved changes appear or go away.
+//! - `wordcraft:opened` (to the parent): `{ name, password? }`, a file the parent sent is open. With
+//!   `password: true` it isn't yet: the tool's own prompt is showing, nothing is saved or copied to
+//!   the parent, and a second `opened` follows if the file opens.
+//! - `wordcraft:open-failed` (to the parent): `{ name, error, code? }`, a file couldn't be opened;
+//!   `code` is `cancelled` when the person cancelled its password prompt. Nothing is saved or
+//!   copied to the parent after this, until that file opens.
 //! - `wordcraft:print` (to the parent): `{ name, bytes }`, the PDF to print. A sandboxed frame
 //!   can't show a PDF to print, so the app opens no print dialog of its own here.
 //! - `wordcraft:failed` (to the parent): `{ error }` when the app couldn't start.
@@ -59,6 +65,11 @@ pub struct Bridge {
     pace: Rc<RefCell<SnapshotPace>>,
     /// The document's name, for the print job.
     print_name: Rc<RefCell<String>>,
+    /// The file the parent sent: the first one any open reported on.
+    host_file: Rc<RefCell<Option<String>>>,
+    /// That file didn't open. What the app holds now isn't that file, so nothing goes back: a save
+    /// or a recovery copy could replace the real one.
+    open_failed: Rc<Cell<bool>>,
 }
 
 impl Bridge {
@@ -80,7 +91,7 @@ impl Bridge {
         if parent.location().origin().ok()? != origin {
             return None;
         }
-        Some(Self { window, parent, origin, save_requested: Rc::default(), pace: Rc::default(), print_name: Rc::default() })
+        Some(Self { window, parent, origin, save_requested: Rc::default(), pace: Rc::default(), print_name: Rc::default(), host_file: Rc::default(), open_failed: Rc::default() })
     }
 
     /// Hand saved and exported files to the parent instead of downloading them, report unsaved
@@ -94,6 +105,16 @@ impl Bridge {
         services.download = Some(Box::new(move |name: &str, bytes: &[u8]| bridge.post_save(name, bytes, false)));
         let bridge = self.clone();
         services.print = Some(Box::new(move |bytes: &[u8]| bridge.post_print(bytes)));
+        let bridge = self.clone();
+        services.on_open = Some(Box::new(move |name: &str, result: Result<(), &str>| {
+            bridge.note_open(name, result.is_ok());
+            match result {
+                Ok(()) => bridge.send(&[("type", "wordcraft:opened".into()), ("name", name.into())]),
+                Err(wordcraft_ui_egui::OPEN_PASSWORD) => bridge.send(&[("type", "wordcraft:opened".into()), ("name", name.into()), ("password", true.into())]),
+                Err(wordcraft_ui_egui::OPEN_CANCELLED) => bridge.send(&[("type", "wordcraft:open-failed".into()), ("name", name.into()), ("error", "The password prompt was cancelled.".into()), ("code", "cancelled".into())]),
+                Err(error) => bridge.send(&[("type", "wordcraft:open-failed".into()), ("name", name.into()), ("error", error.into())]),
+            };
+        }));
         // The browser's save picker is never used, so no save finishes later.
         services.async_saves = None;
         let bridge = self.clone();
@@ -117,7 +138,7 @@ impl Bridge {
         if self.pace.borrow().waiting() {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }
-        if !due {
+        if !due || self.open_failed.get() {
             return;
         }
         let name = document_name(app);
@@ -187,7 +208,18 @@ impl Bridge {
             .map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))
     }
 
+    /// Remembers whether the parent's file opened.
+    fn note_open(&self, name: &str, opened: bool) {
+        let mut host_file = self.host_file.borrow_mut();
+        if host_file.get_or_insert_with(|| name.to_string()) == name {
+            self.open_failed.set(!opened);
+        }
+    }
+
     fn post_save(&self, path: &str, bytes: &[u8], save_as: bool) -> Result<(), String> {
+        if self.open_failed.get() {
+            return Err("the file didn't open, so nothing is saved".to_string());
+        }
         let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
         let buffer = js_sys::Uint8Array::from(bytes).buffer();
         let message = message(&[

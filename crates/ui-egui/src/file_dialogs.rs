@@ -366,6 +366,18 @@ impl WordApp {
 
     /// Ask where to save, then save there (File › Save As).
     pub fn save_as_dialog(&mut self) {
+        // A host page keeps the files and has no picker to ask: it hears this is a Save As, which
+        // is a new file for it, never the original.
+        if self.services.host_save.is_some() {
+            match self.run("file.saveAs", serde_json::json!({})) {
+                Ok(_) => {
+                    self.ui.backstage = false;
+                    self.clear_save_as_error();
+                }
+                Err(e) => self.fail_save_as(&e),
+            }
+            return;
+        }
         let _ = self.save_as(AfterSave::Nothing);
     }
 

@@ -1304,6 +1304,9 @@ fn password_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         match app.execute("file.open", p) {
             Ok(_) => {
                 app.ui.backstage = false;
+                if let Some(report) = &app.services.on_open {
+                    report(name, Ok(()));
+                }
                 return true;
             }
             Err(e) if wordcraft_engine::io::wrong_password(&e) => {
@@ -1312,6 +1315,9 @@ fn password_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             Err(e) => *message = e,
         }
+    }
+    if cancel && let Some(report) = &app.services.on_open {
+        report(name, Err(crate::services::OPEN_CANCELLED));
     }
     cancel
 }

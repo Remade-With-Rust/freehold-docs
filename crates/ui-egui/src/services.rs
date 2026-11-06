@@ -22,6 +22,9 @@ pub struct Services {
     pub open_async: Option<Box<dyn Fn(&str)>>,
     /// Web: files (name, bytes) delivered asynchronously (picker, drag and drop).
     pub inbox: Option<Inbox>,
+    /// Web, in a host page: how opening a document from `inbox` went (name, error). A cancelled
+    /// password prompt reports [`OPEN_CANCELLED`].
+    pub on_open: Option<Box<dyn Fn(&str, Result<(), &str>)>>,
     /// Web: pictures pasted from the browser's clipboard (the bytes; the name is ignored). Kept
     /// apart from `inbox` because a paste only lands in the document when the page is the edit
     /// target (#1349), where a dropped or opened file always lands.
@@ -100,3 +103,9 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
 /// [`Services::host_save`]: `(file name, bytes, save_as)`. An error means the page didn't get
 /// the file, and the save failed.
 pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
+
+/// What `on_open` reports for a password prompt that was cancelled.
+pub const OPEN_CANCELLED: &str = "cancelled";
+
+/// What `on_open` reports while a file waits for its password: the prompt is showing.
+pub const OPEN_PASSWORD: &str = "password";
