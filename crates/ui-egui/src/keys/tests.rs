@@ -1,4 +1,17 @@
+use super::shortcuts::browser_pastes;
 use super::*;
+
+/// A browser pastes Mod+V through its own event, so the key's press must not paste as well.
+#[test]
+fn only_a_browsers_plain_mod_v_is_left_to_the_browser() {
+    let m = |command, shift, alt| Modifiers { command, shift, alt, ..Modifiers::NONE };
+    assert!(browser_pastes(true, Key::V, m(true, false, false)));
+    assert!(!browser_pastes(false, Key::V, m(true, false, false)), "desktop has no such press");
+    assert!(!browser_pastes(true, Key::V, m(true, true, false)), "Mod+Shift+V is Paste Formatting");
+    assert!(!browser_pastes(true, Key::V, m(true, false, true)), "Mod+Alt+V is Paste Special");
+    assert!(!browser_pastes(true, Key::C, m(true, false, false)));
+    assert!(!browser_pastes(true, Key::V, m(false, false, false)), "a plain V types");
+}
 
 /// Builds an IME edit outcome test fixture with `selection_changed` false.
 fn outcome(classified: bool, content: bool, state: bool, transformed: bool) -> ImeEditOutcome {

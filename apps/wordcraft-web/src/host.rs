@@ -18,6 +18,8 @@
 //!   - Save As or Export to a format that doesn't (PDF, Markdown, plain text), Export as PDF and
 //!     Export Page as PNG: `false`. They are copies; the document's file stays the same.
 //! - `wordcraft:dirty` (to the parent): `{ dirty }` whenever unsaved changes appear or go away.
+//! - `wordcraft:print` (to the parent): `{ name, bytes }`, the PDF to print. A sandboxed frame
+//!   can't show a PDF to print, so the app opens no print dialog of its own here.
 //! - `wordcraft:failed` (to the parent): `{ error }` when the app couldn't start.
 //! - `wordcraft:snapshot` (to the parent): `{ name, bytes }`, a recovery copy of a document with
 //!   unsaved changes, while it stays dirty (`snapshot_pace`). It doesn't mark anything saved.
@@ -42,6 +44,11 @@ use crate::snapshot_pace::SnapshotPace;
 /// The longest user name taken from `?author=`.
 const MAX_AUTHOR_CHARS: usize = 200;
 
+/// The document's file name, or what it would be saved as.
+fn document_name(app: &WordApp) -> String {
+    app.session.path.as_ref().and_then(|p| p.file_name()).map_or_else(|| format!("{}.docx", app.title_stem()), |n| n.to_string_lossy().to_string())
+}
+
 #[derive(Clone)]
 pub struct Bridge {
     window: web_sys::Window,
@@ -50,6 +57,8 @@ pub struct Bridge {
     /// The parent asked for a save; the next frame does it.
     save_requested: Rc<Cell<bool>>,
     pace: Rc<RefCell<SnapshotPace>>,
+    /// The document's name, for the print job.
+    print_name: Rc<RefCell<String>>,
 }
 
 impl Bridge {
@@ -71,7 +80,7 @@ impl Bridge {
         if parent.location().origin().ok()? != origin {
             return None;
         }
-        Some(Self { window, parent, origin, save_requested: Rc::default(), pace: Rc::default() })
+        Some(Self { window, parent, origin, save_requested: Rc::default(), pace: Rc::default(), print_name: Rc::default() })
     }
 
     /// Hand saved and exported files to the parent instead of downloading them, report unsaved
@@ -83,6 +92,8 @@ impl Bridge {
         // Anything else that would download goes to the parent too.
         let bridge = self.clone();
         services.download = Some(Box::new(move |name: &str, bytes: &[u8]| bridge.post_save(name, bytes, false)));
+        let bridge = self.clone();
+        services.print = Some(Box::new(move |bytes: &[u8]| bridge.post_print(bytes)));
         // The browser's save picker is never used, so no save finishes later.
         services.async_saves = None;
         let bridge = self.clone();
@@ -96,6 +107,7 @@ impl Bridge {
 
     /// Each frame: a save the parent asked for, links, and a recovery copy when one is due.
     pub fn tick(&self, app: &mut WordApp, ctx: &egui::Context) {
+        *self.print_name.borrow_mut() = document_name(app);
         if self.save_requested.take() {
             let _ = app.run("file.save", serde_json::json!({}));
         }
@@ -108,12 +120,7 @@ impl Bridge {
         if !due {
             return;
         }
-        let name = app
-            .session
-            .path
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map_or_else(|| format!("{}.docx", app.title_stem()), |n| n.to_string_lossy().to_string());
+        let name = document_name(app);
         let bytes = wordcraft_engine::io::save_bytes(&name, &app.session.doc);
         let finished = js_sys::Date::now();
         self.pace.borrow_mut().taken(finished, finished - now);
@@ -167,6 +174,17 @@ impl Bridge {
     /// The app couldn't start (no WebGPU or WebGL2, for example): let the parent say so.
     pub fn post_failed(&self, error: &str) {
         self.send(&[("type", "wordcraft:failed".into()), ("error", error.into())]);
+    }
+
+    /// The PDF to print goes to the parent: a sandboxed frame can't show a PDF to print.
+    fn post_print(&self, bytes: &[u8]) -> Result<(), String> {
+        let name = std::path::Path::new(self.print_name.borrow().as_str()).with_extension("pdf").to_string_lossy().to_string();
+        let buffer = js_sys::Uint8Array::from(bytes).buffer();
+        let message = message(&[("type", "wordcraft:print".into()), ("name", name.as_str().into()), ("bytes", buffer.clone().into())])
+            .ok_or_else(|| "couldn't build the message".to_string())?;
+        self.parent
+            .post_message_with_transfer(&message, &self.origin, &js_sys::Array::of1(&buffer))
+            .map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))
     }
 
     fn post_save(&self, path: &str, bytes: &[u8], save_as: bool) -> Result<(), String> {

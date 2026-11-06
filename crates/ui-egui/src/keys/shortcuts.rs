@@ -207,6 +207,13 @@ pub(super) fn is_paste_release(key: Key, modifiers: egui::Modifiers) -> bool {
     (modifiers.command || key == Key::Paste) && !modifiers.alt && !modifiers.shift
 }
 
+/// Whether the press of `key` is the plain Paste shortcut in a browser, which answers it with its
+/// own paste event. That event pastes; pasting on the press too would insert the app's own copy
+/// as well. Desktop has no such press. Mod+Shift+V and Mod+Alt+V are the app's own commands.
+pub(super) fn browser_pastes(web: bool, key: Key, modifiers: Modifiers) -> bool {
+    web && key == Key::V && is_paste_release(key, modifiers)
+}
+
 /// The modifiers a V release stands for: its own, or, when Mod went up before V and no V press
 /// came (egui-winit keeps Mod+V presses), those held with Mod.
 pub(super) fn paste_release_modifiers(released: Modifiers, press_seen: bool, held: Option<Modifiers>) -> Modifiers {

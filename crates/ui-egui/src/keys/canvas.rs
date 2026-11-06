@@ -4,7 +4,7 @@ use super::ime::{
     note_ime_application_change, publish_ime_receipt,
 };
 use super::shortcuts::{
-    EquationReplacementDrop, dispatch, equation_key, is_context_menu_key, is_modifier_key, is_paste_release, is_paste_special_release,
+    EquationReplacementDrop, browser_pastes, dispatch, equation_key, is_context_menu_key, is_modifier_key, is_paste_release, is_paste_special_release,
     is_shift_delete, paste_release_modifiers,
 };
 use super::{Key, Modifiers, WordApp, json};
@@ -262,14 +262,15 @@ fn prefilter(app: &mut WordApp, ctx: &egui::Context, e: &egui::Event, alt_codes:
 fn paste_release(app: &mut WordApp, e: &egui::Event) -> bool {
     // Desktop: Mod+V with no text on the clipboard sends no paste event, only the key's
     // release; paste the clipboard's picture then (#45). A paste event before the release
-    // means it was text. (The web reads pasted pictures itself.) Mod released before V still
-    // pastes: a release with no V press seen was Mod+V.
+    // means it was text. (The web reads pasted pictures itself; with nothing the browser could
+    // paste, the release pastes the app's own copy there.) Mod released before V still pastes: a
+    // release with no V press seen was Mod+V.
     if let egui::Event::Key { key: key @ (Key::V | Key::Paste), pressed: false, modifiers, .. } = &e {
         let press_seen = std::mem::take(&mut app.canvas.v_pressed);
         let modifiers = &paste_release_modifiers(*modifiers, press_seen, app.canvas.paste_mods.take());
         let paste_keys = is_paste_release(*key, *modifiers);
         let pasted = std::mem::take(&mut app.canvas.pasted);
-        if !pasted && paste_keys && app.session.math.is_none() && app.services.clipboard_picture.is_some() {
+        if !pasted && paste_keys && app.session.math.is_none() && (app.services.clipboard_picture.is_some() || cfg!(target_arch = "wasm32")) {
             let _ = app.run("edit.paste", json!({}));
         }
         // Mod+Alt+V with no text on the clipboard: Paste Special still opens, listing what
@@ -464,6 +465,9 @@ fn key_press(app: &mut WordApp, ctx: &egui::Context, key: Key, modifiers: Modifi
         return;
     }
     if leave_full_screen(app, ctx, key, modifiers, true) {
+        return;
+    }
+    if browser_pastes(cfg!(target_arch = "wasm32"), key, modifiers) {
         return;
     }
     app.canvas.swallow_text = dispatch(app, key, modifiers) && modifiers.alt;
