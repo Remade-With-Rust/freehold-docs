@@ -73,6 +73,7 @@ pub fn start() {
                     if let Some(bridge) = &app_bridge {
                         bridge.connect(&mut services, inbox.clone(), cc.egui_ctx.clone());
                     }
+                    crate::pack_fonts::start(&cc.egui_ctx, query_param("fonts"), |_| false);
                     let mut app = WordApp::new(session, services);
                     // `?chrome=notitlebar` (or `none`): the host page shows the name itself.
                     app.hide_title_bar = matches!(query_param("chrome").as_deref(), Some("none" | "notitlebar"));
@@ -116,7 +117,7 @@ pub fn start() {
         if let Some(el) = document.get_element_by_id(LOADING_ID) {
             match result {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>WordCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
+                Err(e) => el.set_inner_html(&format!("<p>Freehold Docs failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
             }
         }
     });
@@ -199,6 +200,13 @@ impl eframe::App for WebShell {
                     }
                 });
             }
+        }
+        let (arrived, missing) = crate::pack_fonts::poll(ui.ctx());
+        for face in arrived {
+            wordcraft_fonts::FontDb::global().add_pack_face(face.bytes);
+        }
+        if let (false, Some(bridge)) = (missing.is_empty(), &self.bridge) {
+            bridge.post_fonts_missing(&missing);
         }
         self.app.ui(ui);
         if let Some(bridge) = &self.bridge {

@@ -23,6 +23,8 @@ mod prefs;
 #[cfg(any(target_arch = "wasm32", test))]
 mod save_fallback;
 mod snapshot_pace;
+#[cfg(target_arch = "wasm32")]
+mod pack_fonts;
 
 #[cfg(target_arch = "wasm32")]
 mod host;

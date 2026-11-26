@@ -24,6 +24,7 @@
 //! - `wordcraft:open-failed` (to the parent): `{ name, error, code? }`, a file couldn't be opened;
 //!   `code` is `cancelled` when the person cancelled its password prompt. Nothing is saved or
 //!   copied to the parent after this, until that file opens.
+//! - `wordcraft:fonts-missing` (to the parent): `{ scripts }`, scripts the font pack couldn't supply.
 //! - `wordcraft:print` (to the parent): `{ name, bytes }`, the PDF to print. A sandboxed frame
 //!   can't show a PDF to print, so the app opens no print dialog of its own here.
 //! - `wordcraft:failed` (to the parent): `{ error }` when the app couldn't start.
@@ -176,6 +177,12 @@ impl Bridge {
         for url in urls {
             self.post_url(&url);
         }
+    }
+
+    /// Scripts the font pack couldn't supply, so the host can say so. Text in them still opens.
+    pub fn post_fonts_missing(&self, scripts: &[String]) {
+        let scripts: js_sys::Array = scripts.iter().map(|s| wasm_bindgen::JsValue::from_str(s)).collect();
+        self.send(&[("type", "wordcraft:fonts-missing".into()), ("scripts", scripts.into())]);
     }
 
     fn post_url(&self, url: &str) {

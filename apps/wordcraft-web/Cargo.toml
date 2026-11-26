@@ -1,6 +1,6 @@
 [package]
 name = "wordcraft-web"
-description = "WordCraft in the browser (eframe web runner, WebGPU with WebGL2 fallback)"
+description = "Freehold Docs in the browser (eframe web runner, WebGPU with WebGL2 fallback)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -24,6 +24,7 @@ wordcraft-doc = { workspace = true }
 wordcraft-fonts = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+craft-font-pack = { path = "../../../craft-libs/crates/font-pack" }
 # `wgpu` pulls egui-wgpu's defaults: WebGPU plus the WebGL2 fallback.
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
 rfd = { workspace = true }

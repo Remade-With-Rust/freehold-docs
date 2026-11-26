@@ -4,17 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "WordCraft command line: convert, inspect, render, run commands, MCP server"
+description = "Freehold Docs command line: convert, inspect, render, run commands, MCP server"
 
 [[bin]]
-name = "wordcraft-cli"
+name = "freehold-docs-cli"
 path = "src/main.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
-rusty_alloc-api = { workspace = true }
+rusty_alloc-api = { workspace = true, features = ["secure"] }
 wordcraft-doc = { workspace = true }
 wordcraft-engine = { workspace = true }
 wordcraft-render = { workspace = true }
